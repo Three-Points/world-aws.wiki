@@ -2,7 +2,7 @@
  <img src="https://github.com/Three-Points/world-aws/blob/development/project/assets/architecture.png" alt="architecture" width=780 />
 </p>
 
-## Objetives ✨
+## Introduction ✨
 
 The **Exercise 3** is an activity iterative of Infrastructure as Code (IaC).
 
