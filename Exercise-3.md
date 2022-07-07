@@ -213,10 +213,166 @@ Then, We confirm the changes in the respective service:
 
 ![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/apache.png)
 
+---
+
 ### Application Deploy 🚀
 
-#### Create Private Subnet
-#### Create Security Private Group
-#### Update EC2 Instance
+Taking the approach of deploy a real application, we will doing some changes.
+
+#### Update Network
+
+For our network, we add a private subnet:
+
+```YML
+  PrivateSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId:
+        Ref: VPC
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: "us-east-1b"
+      Tags:
+        - Key: Name
+          Value: Private-Subnet
+```
+
+![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/subnetprivate-cloudstack.png)
+
+Then, We confirm the changes in the respective service:
+
+![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/subnetprivate.png)
+
+Then, we updating the Security Group for allowing inbound request from public subnet instances:
+
+```YML
+  SecurityGroupMySQL:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow MySQL as private security group
+      Tags:
+        - Key: Name
+          Value: "Database Security Group"
+      VpcId:
+        Ref: VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !GetAtt SecurityGroupApplication.GroupId
+```
+
+![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/privatesecuritygroup-cloudstack.png)
+
+Then, We confirm the changes in the respective service:
+
+![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/privatesecuritygroup.png)
+
+#### Launching A Linux Instance
+
+Thinking in minimal changes, We only need to change AMI image and User Data to:
+
+```YML
+  UbuntuInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: "ami-0cff7528ff583bf9a"
+      InstanceType: t2.micro
+      Tags:
+        - Key: Name
+          Value: "Application"
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: "true"
+          DeviceIndex: "0"
+          GroupSet:
+            - Ref: SecurityGroupApplication
+          SubnetId:
+            Ref: PublicSubnet
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          sudo yum -y install httpd php mysql php-mysql
+
+          case $(ps -p 1 -o comm | tail -1) in
+          systemd) systemctl enable --now httpd ;;
+          init)
+          chkconfig httpd on
+          service httpd start
+          ;;
+          *) echo "Error starting httpd (OS not using init or systemd)." 2>&1 ;;
+          esac
+
+          if [ ! -f /var/www/html/bootcamp-app.tar.gz ]; then
+          cd /var/www/html
+          wget https://s3.amazonaws.com/immersionday-labs/bootcamp-app.tar
+          tar xvf bootcamp-app.tar
+          chown apache:root /var/www/html/rds.conf.php
+          fi
+
+          sudo yum -y update
+```
+
+Then, We confirm the changes in the browser:
+
+![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/application.png)
+
 #### Create MySQLInstance
+
+Finally, We configure our database scope in 2 stpes:
+
+1. Adding RDS and DB Group:
+
+```YML
+  RDSParameterGroup:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Description: "Default parameter group for mysql5.7"
+      Family: mysql5.7
+      Parameters:
+        character_set_database: utf32
+
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Database Subnet Group
+      SubnetIds:
+        - Ref: PublicSubnet
+        - Ref: PrivateSubnet
+```
+
+![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/dbsubnetgroups.png)
+
+2. Launching an db instance:
+
+```YML
+  MySQLInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: mysql
+      EngineVersion: 5.7.34
+      DBInstanceIdentifier: 'phonebook-db'
+      DBInstanceClass: db.t2.micro
+      StorageType: 'gp2'
+      AllocatedStorage: 20
+      DBName: 'phonebook'
+      MasterUsername: 'dbadmin'
+      MasterUserPassword: 'u6QibHhani'
+      DBParameterGroupName:
+        Ref: RDSParameterGroup
+      VPCSecurityGroups:
+        - Fn::GetAtt: [ SecurityGroupMySQL, GroupId ]
+      DBSubnetGroupName:
+        Ref: DBSubnetGroup
+```
+
+![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/database-cloudstack.png)
+
+![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/database.png)
+
+---
+
+### Application Complete 🤟
+
+To enter again in application url, testing the database connection keys:
+
+![image](https://github.com/Three-Points/world-aws/blob/development/project/assets/cloudformation/application-complete.png)
 
